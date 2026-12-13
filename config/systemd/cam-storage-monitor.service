@@ -1,0 +1,11 @@
+[Unit]
+Description=Camera FTP service and disk checks
+After=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/opt/cam-storage-ftp
+EnvironmentFile=-/etc/cam-storage-monitor.env
+ExecStart=-/opt/cam-storage-ftp/scripts/status.sh
+ExecStart=/opt/cam-storage-ftp/scripts/storage-check.sh

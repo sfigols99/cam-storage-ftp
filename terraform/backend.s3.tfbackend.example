@@ -1,0 +1,5 @@
+# Copy to backend.s3.tfbackend and run:
+#   tofu -chdir=terraform init -backend-config=backend.s3.tfbackend
+bucket  = "cam-storage-ftp-tfstate"
+region  = "eu-central-1"
+profile = "your-lightsail-profile"

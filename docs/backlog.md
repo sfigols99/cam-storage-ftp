@@ -2,6 +2,43 @@
 
 Track current task status and dependencies in the [Linear project](https://linear.app/sergi-figols-ors/project/cam-storage-ftp-492093d2ec2b).
 
+## Pending deployment tasks
+
+The code for SER-95 to SER-106 is in place. The remaining work is operator-run and follows the [deployment guide](deployment.md). Steps marked **(authorization)** create cost or expose services and need explicit approval first.
+
+1. **Merge the MVP branch.** Open and merge the PR from `codex/ser-97-camera-storage-mvp` to `main`. The instance clones from GitHub.
+2. **Prepare the workstation.** Install OpenTofu and AWS CLI v2. Configure a short-lived, non-root AWS profile with Lightsail and Budgets permissions. Check it with `aws sts get-caller-identity`.
+3. **Check regional availability.** Confirm the `micro_3_0` bundle, the active `ubuntu_24_04` blueprint and the `eu-central-1a` zone with the read-only commands in the deployment guide.
+4. **Create the instance key.** Run `ssh-keygen -t rsa -b 3072 -f ~/.ssh/cam-storage-lightsail`.
+5. **Fill in the variables.** In the local, git-ignored tfvars file:
+   - replace the placeholder `admin_ssh_cidr` (`203.0.113.10/32`) with the operator's public IPv4 `/32`;
+   - set a real `budget_email`;
+   - leave `enable_ftp_ingress` unset.
+
+   OpenTofu loads `terraform.tfvars` automatically. Any other file name, such as `vars.tfvars`, needs `-var-file`.
+6. **Review the plan.** Create the remote state bucket and `backend.s3.tfbackend` as described in the deployment guide. Run `tofu init -backend-config=backend.s3.tfbackend` and `tofu plan -out=camera.plan`. Check that the plan contains only the key, the instance, the static IP and its attachment, the SSH firewall rule and the budget.
+7. **(authorization) Apply the plan.** This starts the cost of about USD 7/month.
+8. **Bootstrap the host.**
+   - Verify the SSH host key and wait for `cloud-init status --wait`, then reconnect.
+   - Clone the repository to `/opt/cam-storage-ftp`.
+   - Create `.env` with mode 0600, `FTP_BIND_IP=0.0.0.0`, `FTP_PUBLIC_IP=<static IP>` and `FTP_PORT=21`.
+   - Check the disk with `df -h` and set the quota.
+   - Run `deploy.sh` and `status.sh`.
+9. **Provision accounts.** Open the SSH tunnel and create the WebAdmin administrator. Generate the manager key (`~/.ssh/cam-storage-manager`) and run `provision-users.py`.
+10. **Enable monitoring.** Install the `cam-storage-monitor` systemd timer and confirm alert delivery.
+11. **(authorization) Open FTP ingress.** Set `enable_ftp_ingress = true`, review a new plan, then apply it.
+12. **Configure the camera.**
+    - Confirm the GENBOLT model, firmware and passive FTP support, plus FTPS support if wanted.
+    - Configure it as described in [camera setup](camera-setup.md).
+13. **Run the live acceptance test.** Test over the camera's 4G connection:
+    - upload an event, then download it and check that it plays;
+    - trigger repeated events and check that file names are unique;
+    - check that the tunnel works and that the firewall exposes only the required ports;
+    - check the budget email.
+
+    Record the camera model, firmware, bitrate and results in Linear under SER-104 and SER-106.
+14. **Take the first backup.** Run `backup-config.sh` and store the archive off-host.
+
 ## [SER-95: Validate pricing, camera compatibility and open-source stack](https://linear.app/sergi-figols-ors/issue/SER-95/validate-pricing-camera-compatibility-and-open-source-stack)
 
 Record current official pricing for Frankfurt: USD 7 Linux IPv4 bundle, 1 GB RAM / 40 GB SSD, static IP attachment rules, transfer accounting and overages, snapshots, taxes and optional storage. Verify Ubuntu 24.04 blueprint and bundle via read-only discovery. Verify SFTPGo CE image, license, SQLite, FTP/PASV/FTPS support and any CE restrictions on object storage. Verify Terraform license requirement: current Terraform is BSL, so resolve the exclusively-open-source requirement using an agreed version/tool (e.g. OpenTofu), without silently changing the requested stack. Confirm GENBOLT model, firmware, passive FTP, FTPS, directory creation, naming and overwrite behavior. Acceptance: dated source links, compatibility matrix and explicit go/no-go decisions; no paid resources created.

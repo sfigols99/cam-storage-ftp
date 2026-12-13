@@ -1,0 +1,14 @@
+# Uncomment to configure the AWS profile and location here.
+# aws_profile       = "your-lightsail-profile"
+# region            = "eu-central-1"
+# availability_zone = "eu-central-1a"
+
+admin_ssh_cidr      = "203.0.113.10/32"
+ssh_public_key_path = "~/.ssh/cam-storage-lightsail.pub"
+budget_email        = "operator@example.com"
+
+# After setting up the camera account and checking the passive address:
+# enable_ftp_ingress = true
+
+# Public WebClient over HTTPS (see docs/public-web.md):
+# enable_public_web = true

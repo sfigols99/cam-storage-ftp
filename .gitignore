@@ -8,10 +8,16 @@
 *.tfstate.*
 *.tfplan
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
+*.tfbackend
 crash.log
 *.sqlite*
 *.db
 data/
 recordings/
 backups/
+*.tar
+*.plan
+.maintenance.lock
+__pycache__/

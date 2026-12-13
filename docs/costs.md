@@ -1,31 +1,19 @@
-# Costs
+# Costs and recording capacity
 
-Pricing checked against https://aws.amazon.com/lightsail/pricing/ on 2026-12-13.
+AWS lists the Lightsail Linux/Unix IPv4 bundle with 1 GB of RAM, 40 GB SSD, 2 vCPUs and 2 TB of transfer at **USD 7/month before taxes**. On 2026-12-13 the AWS Price List catalog also listed the matching Frankfurt SKU `UEGY3G989H6EXSVX` at USD 0.0094/hour. Confirm account availability and the live bundle price before applying. [Lightsail pricing](https://aws.amazon.com/lightsail/pricing/) · [AWS Price List catalog](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonLightsail/current/index.json) · [Bundle API example](https://docs.aws.amazon.com/cli/latest/reference/lightsail/get-bundles.html)
 
-| Component | Baseline assumption |
+| Item | Cost behavior |
 | --- | --- |
-| Linux/Unix public IPv4 bundle | USD 7/month; 1 GB RAM, 40 GB SSD, advertised 2 TB transfer |
-| SQLite and local recording storage | Included within the instance disk; reserve capacity for OS, Docker and logs |
-| Object storage | Disabled |
-| Snapshots / external backups | Not included; choose explicitly and price before enabling |
-| DNS / domain / paid telemetry | Not required for the initial design |
-| Taxes and transfer overage | Additional if applicable |
+| Lightsail instance with attached static IPv4 | Published monthly cap of USD 7 for the base bundle |
+| Detached static IPv4 | AWS lists USD 0.005/hour after more than one hour unattached |
+| Local recordings and SQLite | Included in the instance's SSD allowance |
+| Transfer | Upload and download count toward the allowance. Excess outbound traffic can incur regional charges. |
+| Snapshots | Optional, billed separately. AWS lists USD 0.05 per stored GB-month. |
+| S3 | Disabled by default. Storage, requests and transfer are metered if enabled. |
+| Monitoring | Local Compose healthcheck and optional systemd timer. External alert delivery depends on the operator's chosen hook. |
 
-The page advertises the bundle, but regional bundle availability, Ubuntu blueprint, attached versus detached static IP charges and transfer accounting must be verified before deployment. Do not rely on free-tier credits to meet the recurring cost target. Unused static IPs, snapshots, buckets and storage/transfer beyond allowances can keep generating charges.
+A USD 15 AWS Budget sends an email when actual account spend exceeds the threshold. Budget data can lag and the alert does not cap charges. Check confirmation emails and the budget's account scope. [Lightsail FAQ](https://aws.amazon.com/lightsail/faq/) · [AWS Budgets](https://aws.amazon.com/aws-cost-management/aws-budgets/) · [S3 pricing](https://aws.amazon.com/s3/pricing/)
 
-A USD 15/month AWS Budget is an alert, not a hard cap. Include an operator notification destination and document delivery limitations.
+The default 25 GiB shared quota fits about 2.5 days at a continuous 1 Mbps, before filesystem overhead. Motion recording can extend that period. Measure the actual bitrate and event frequency. The 4G SIM's upload allowance is billed by the carrier and may dominate the project's cost.
 
-Propose a starting camera quota of 25 GiB, only after confirming actual usable filesystem capacity and at least 10 GiB system reserve. At a constant 1 Mbps this stores about 2.5 days, before protocol overhead; event recording may last longer. Measure actual bitrate and duty cycle.
-
-No automatic retention or deletion. When quota is exhausted, uploads must fail safely and the operator must receive a warning before that point (80% and 90% thresholds). Single-instance local SSD is not a backup.
-
-## Verification sources for implementation
-
-- [Lightsail pricing](https://aws.amazon.com/lightsail/pricing/)
-- [Lightsail documentation](https://docs.aws.amazon.com/lightsail/)
-- [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
-- [SFTPGo source and license](https://github.com/drakkan/sftpgo)
-- [Terraform license](https://github.com/hashicorp/terraform/blob/main/LICENSE)
-- [OpenTofu](https://opentofu.org/)
-
-Only Lightsail's advertised base bundle was checked in this planning pass. Other compatibility and pricing checks are tracked in SER-95.
+Before enabling camera ingress, verify that the filesystem can hold the configured quota while leaving at least 10 GiB available for Ubuntu, Docker images, SQLite and logs. A 40 GB advertised disk is smaller when measured in GiB. Lower the quota if needed. Local alerts fire at 80% and 90% of disk, inodes or estimated recording usage.

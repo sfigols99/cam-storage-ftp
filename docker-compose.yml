@@ -1,0 +1,67 @@
+services:
+  sftpgo:
+    image: drakkan/sftpgo:v2.8.0@sha256:0696fa76dce518256ab2defbe64be3a2cc8ec3c64e419069ba35a877cc3f236a
+    user: "1000:1000"
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        mkdir -p /var/lib/sftpgo/runtime /srv/sftpgo/data/recordings
+        exec sftpgo serve --config-dir /var/lib/sftpgo/runtime
+    environment:
+      CAMERA_QUOTA_BYTES: "${CAMERA_QUOTA_BYTES:-26843545600}"
+      SFTPGO_LOG_FILE_PATH: ""
+      SFTPGO_COMMON__DEFENDER__ENABLED: "true"
+      SFTPGO_COMMON__DEFENDER__BAN_TIME: "5"
+      SFTPGO_COMMON__DEFENDER__OBSERVATION_TIME: "10"
+      SFTPGO_COMMON__MAX_TOTAL_CONNECTIONS: "32"
+      SFTPGO_COMMON__MAX_PER_HOST_CONNECTIONS: "8"
+      SFTPGO_COMMON__UPLOAD_MODE: "1"
+      SFTPGO_DATA_PROVIDER__DRIVER: sqlite
+      SFTPGO_DATA_PROVIDER__NAME: /var/lib/sftpgo/runtime/sftpgo.db
+      SFTPGO_DATA_PROVIDER__TRACK_QUOTA: "1"
+      SFTPGO_DATA_PROVIDER__USERS_BASE_DIR: /srv/sftpgo/data
+      SFTPGO_DATA_PROVIDER__BACKUPS_PATH: /var/lib/sftpgo/runtime/backups
+      SFTPGO_HTTPD__BINDINGS__0__PORT: "8080"
+      SFTPGO_HTTPD__TEMPLATES_PATH: /usr/share/sftpgo/templates
+      SFTPGO_HTTPD__STATIC_FILES_PATH: /usr/share/sftpgo/static
+      SFTPGO_HTTPD__OPENAPI_PATH: /usr/share/sftpgo/openapi
+      SFTPGO_SFTPD__BINDINGS__0__PORT: "2022"
+      SFTPGO_SFTPD__PASSWORD_AUTHENTICATION: "false"
+      SFTPGO_SFTPD__KEYBOARD_INTERACTIVE_AUTHENTICATION: "false"
+      SFTPGO_FTPD__BINDINGS__0__PORT: "2121"
+      SFTPGO_FTPD__BINDINGS__0__FORCE_PASSIVE_IP: "${FTP_PUBLIC_IP:-127.0.0.1}"
+      SFTPGO_FTPD__BINDINGS__0__TLS_MODE: "${FTP_TLS_MODE:-0}"
+      SFTPGO_FTPD__CERTIFICATE_FILE: "${FTP_CERT_FILE:-}"
+      SFTPGO_FTPD__CERTIFICATE_KEY_FILE: "${FTP_KEY_FILE:-}"
+      SFTPGO_FTPD__PASSIVE_PORT_RANGE__START: "${PASV_START:-50000}"
+      SFTPGO_FTPD__PASSIVE_PORT_RANGE__END: "${PASV_END:-50010}"
+      SFTPGO_FTPD__DISABLE_ACTIVE_MODE: "true"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:8080"
+      - "127.0.0.1:${SFTP_PORT:-2222}:2022"
+      - "${FTP_BIND_IP:-127.0.0.1}:${FTP_PORT:-2121}:2121"
+      - "${FTP_BIND_IP:-127.0.0.1}:${PASV_START:-50000}-${PASV_END:-50010}:${PASV_START:-50000}-${PASV_END:-50010}"
+    volumes:
+      - state:/var/lib/sftpgo
+      - recordings:/srv/sftpgo/data
+    healthcheck:
+      test: ["CMD", "sftpgo", "ping", "--config-dir", "/var/lib/sftpgo/runtime"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+volumes:
+  state:
+  recordings:

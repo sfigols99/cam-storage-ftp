@@ -1,0 +1,69 @@
+# Deploy to AWS Lightsail
+
+Run OpenTofu and AWS CLI v2 on your workstation. Use an AWS IAM Identity Center profile or other short-lived credentials with permission to manage the Lightsail instance, key, IP and firewall and to manage the account's AWS Budget. Optional S3 provisioning needs additional bucket permissions. Avoid using the AWS root account. Keep the local state, plans and `.tfvars` on a private filesystem with restricted permissions.
+
+## Check availability and prepare the plan
+
+```sh
+export AWS_PROFILE=your-lightsail-profile
+aws sts get-caller-identity
+aws lightsail get-bundles --region eu-central-1 \
+  --query 'bundles[?bundleId==`micro_3_0`].{id:bundleId,price:price,ram:ramSizeInGb,disk:diskSizeInGb,transfer:transferPerMonthInGb}'
+aws lightsail get-blueprints --region eu-central-1 \
+  --query 'blueprints[?blueprintId==`ubuntu_24_04`].{id:blueprintId,name:name,active:isActive}'
+aws lightsail get-regions --include-availability-zones \
+  --query 'regions[?name==`eu-central-1`].availabilityZones[].zoneName'
+
+ssh-keygen -t rsa -b 3072 -f ~/.ssh/cam-storage-lightsail
+umask 077
+cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+# Edit the public key path, operator public IPv4 CIDR and budget email.
+tofu -chdir=terraform init
+tofu -chdir=terraform plan -out=camera.plan
+tofu -chdir=terraform show camera.plan
+```
+
+The initial plan includes the imported public key, one instance, its static IP and attachment, the SSH firewall rule and a budget. A read-only region check must return an active Ubuntu 24.04 blueprint and the expected bundle. The AWS Budget is account-wide. Key import uses the public key only.
+
+Review the plan and receive explicit authorization before running `tofu -chdir=terraform apply camera.plan`. After an authorized apply, connect with `ssh -i ~/.ssh/cam-storage-lightsail ubuntu@STATIC_IP`. Verify the server host key before trusting it. Check `cloud-init status --wait` and reconnect after cloud-init to pick up the Docker group membership.
+
+## Start the application
+
+Run these commands as the operator on the instance:
+
+```sh
+sudo install -d -o ubuntu -g ubuntu -m 750 /opt/cam-storage-ftp
+git clone https://github.com/sfigols99/cam-storage-ftp.git /opt/cam-storage-ftp
+cd /opt/cam-storage-ftp
+cp .env.example .env
+chmod 600 .env
+```
+
+Set `FTP_BIND_IP=0.0.0.0`, `FTP_PUBLIC_IP=STATIC_IP` and `FTP_PORT=21` in `.env`. Keep `PASV_START` and `PASV_END` aligned with OpenTofu. Both TCP bindings use the same range. Administrative ports stay on loopback. Assign an initial quota after checking available disk space.
+
+```sh
+df -h /var/lib/docker
+./scripts/deploy.sh
+./scripts/status.sh
+```
+
+From your workstation, open the SSH tunnel using the instance key. Use the output from `tofu -chdir=terraform output -raw admin_tunnel` for the IP and default ports.
+
+```sh
+ssh -i ~/.ssh/cam-storage-lightsail -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:8088:127.0.0.1:8088 \
+  -L 127.0.0.1:2222:127.0.0.1:2222 ubuntu@STATIC_IP
+```
+
+Create the first administrator at [WebAdmin](http://127.0.0.1:8088/web/admin). Run `./scripts/provision-users.py --manager-key ~/.ssh/cam-storage-manager.pub` on the workstation with the tunnel open. Pass `--quota-bytes` with the same value as `CAMERA_QUOTA_BYTES` if you changed the default. Generate the manager key locally if needed. The script prompts privately for passwords and preserves existing users. The manager uses their password for WebClient and their SSH key for SFTP.
+
+Once ready, set `enable_ftp_ingress = true` in `terraform.tfvars` and review a new plan. Apply only after authorization. Validate the first upload from the camera's actual cellular connection. [Camera settings and acceptance](camera-setup.md)
+
+On a real deployment, keep using the same Compose project directory and name. Changing either can make Docker create new, empty volumes.
+
+## Safe destruction
+
+1. Pause the camera or close FTP ingress during the maintenance window. Export selected recordings and make an off-host state backup. Verify downloads and test the backup in a disposable local Compose project.
+2. Inventory manually created snapshots, detached IPs and optional buckets. Export objects before emptying a bucket. S3 refuses automatic deletion of a nonempty bucket.
+3. After the owner authorizes permanent deletion, remove the instance's `prevent_destroy` guard locally and review `tofu -chdir=terraform plan -destroy`. Confirm the plan refers to the intended account, region and resources.
+4. Destroy only with the approved plan. The instance SSD and any remaining local data are lost. Verify that manually retained AWS storage and IPs match what you intend to keep paying for.

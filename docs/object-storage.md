@@ -1,0 +1,14 @@
+# Optional S3 storage
+
+SFTPGo CE includes an S3 backend. The supplied OpenTofu configuration can create a private S3 bucket in Frankfurt when `enable_object_storage` is set. S3 applies server-side encryption with S3-managed keys by default. The project blocks public access and denies requests without TLS. The plan creates no S3 access keys. [SFTPGo CE storage support](https://github.com/drakkan/sftpgo/tree/v2.8.0) · [S3 encryption](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingServerSideEncryption.html)
+
+Use local disk first. Compare your measured volume with S3 storage, request and download charges. Lightsail Object Storage is also S3-compatible and offers fixed bundles. If you already use it, validate its endpoint, service credentials and the SFTPGo operations you rely on before choosing it. This repository's opt-in bucket and runbook target Amazon S3. [Lightsail object storage pricing](https://aws.amazon.com/lightsail/pricing/) · [Amazon S3 pricing](https://aws.amazon.com/s3/pricing/)
+
+## Migrate
+
+1. Review the optional bucket plan and cost before requesting authorization to create it. Use a migration principal and an SFTPGo runtime principal scoped to the bucket and a dedicated prefix such as `recordings/`. Grant prefix-constrained `s3:ListBucket`, and the required `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and multipart permissions on objects under that prefix. Grant `s3:GetBucketLocation` and `s3:ListBucketMultipartUploads` on that bucket if the client requires them. Use a separate read-only principal for verification where practical.
+2. Pause camera uploads and take a state backup. Copy recordings off the instance via SFTP and upload from the workstation with AWS CLI, preserving names and directories. Use `aws s3 sync` without `--delete` for the one-way copy. Compare object count and total bytes, and download and hash representative files. Using the workstation avoids staging another copy on the small Lightsail disk.
+3. Edit the existing `recordings` virtual folder in WebAdmin. Select S3 and set the bucket, Frankfurt region, prefix and scoped SFTPGo credentials. Configure those credentials through the SSH tunnel. Lightsail is not assumed to have an EC2 instance role. Keep keys out of OpenTofu, cloud-init and logs.
+4. Keep both users' virtual paths at `/recordings`. Scan the shared quota, verify manager download and a disposable camera upload, then resume the camera. Its server, port, user and destination path stay the same. Use bucket metrics and SFTPGo quota counters for remote usage. The local storage check still reports SSD usage and the retained local copy.
+
+To roll back, pause the camera, export any S3-only recordings to a private location, restore the local folder backend at `/srv/sftpgo/data/recordings`, then reconcile those exports and scan the quota before resuming. Keep the local copy until export, content checks and any deletion authorization are complete.

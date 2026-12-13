@@ -1,35 +1,20 @@
-# Architecture and decisions
+# Architecture
 
-## Minimal design
+```mermaid
+flowchart LR
+    Cam["GENBOLT camera over 4G"] -->|"Passive FTP or explicit FTPS"| FTP["Lightsail static IPv4 and firewall"]
+    FTP --> Service["SFTPGo CE in Docker Compose"]
+    Operator["Operator"] -->|"Key-authenticated SSH tunnel"| Service
+    Service --> DB["SQLite and host keys"]
+    Service --> Recordings["Recordings on local SSD"]
+```
 
-GENBOLT 4G camera -> passive FTP (optional verified FTPS) -> SFTPGo CE -> local SSD recordings.
-Operator -> key-authenticated SSH tunnel -> loopback WebAdmin/WebClient and SFTP.
-SFTPGo uses persistent SQLite and configuration, separate from recordings.
+Lightsail runs Ubuntu 24.04 LTS in Frankfurt. The firewall allows SSH from the operator's IPv4 CIDR. Camera ingress is enabled after setup and consists of FTP TCP 21 and the configured passive range (TCP 50000–50010 by default). The camera initiates both connections, which suits 4G carrier NAT. WebAdmin, WebClient and SFTP are published on host loopback only.
 
-Use a single Lightsail instance, with an attached static public IPv4 address and no extra managed services. Configure passive advertisement with that IP. The camera's dynamic carrier IP prevents depending on a fixed source allowlist; validate connectivity behind carrier NAT.
+SFTPGo runs as UID 1000 with a pinned image digest, automatic restart, bounded container logs and a built-in HTTP healthcheck. The Docker `state` volume holds SQLite, server keys and runtime configuration. The separate `recordings` volume holds recordings and user home directories. Mounts are managed by Docker so the same setup works with rootful and rootless Docker.
 
-## Security
+The camera and manager share the same SFTPGo virtual folder. The camera can list, upload and make directories. The manager uses WebClient or SFTP to list, download and delete. The separate administrator account manages accounts, permissions, quotas and storage.
 
-Plain FTP exposes credentials and recordings in transit. Prefer FTPS only when the camera supports trusted certificates and encrypted data connections. Never imply that passive FTP provides encryption.
+OpenTofu applies the Terraform-format configuration in `terraform/`. OpenTofu is MPL-2.0 and meets the open-source engine requirement. Current HashiCorp Terraform releases use the Business Source License. SFTPGo CE is AGPL-3.0-only with the upstream notice. [OpenTofu license](https://github.com/opentofu/opentofu/blob/main/LICENSE) · [Terraform license](https://github.com/hashicorp/terraform/blob/main/LICENSE) · [SFTPGo CE](https://github.com/drakkan/sftpgo/tree/v2.8.0)
 
-Apply least privilege to camera uploads; deny deletion and overwrite where compatible. A storage manager can browse/download/delete the same recording directory without administration rights. Shared-folder quota accounting must be verified.
-
-Only SSH and FTP ports are public; SSH is restricted to the operator CIDR. Keep admin HTTP and administrative SFTP bound to loopback. Account for IPv6 and Docker firewall behavior. SSH disallows root and password login. Enable bounded logs and brute-force protection without accidentally banning a shared cellular NAT.
-
-Provision runtime secrets after bootstrap through SSH, never through IaC variables, cloud-init or state. Keep backups encrypted and restricted. IaC state and plans remain private.
-
-## Pending decisions
-
-- Verify current Ubuntu 24.04 blueprint and USD 7 bundle in eu-central-1.
-- Resolve requested Terraform versus exclusively-open-source licensing; OpenTofu is a candidate, not an already approved substitution.
-- Pin a verified SFTPGo CE image and license; verify optional object-storage support in that release.
-- Check actual GENBOLT model and firmware for PASV, FTPS, naming, mkdir and overwrite behavior.
-- Confirm healthcheck mechanism and available utilities in the pinned container.
-- Select an inexpensive alert destination and consistent SQLite backup method.
-
-## Delivery sequence
-
-Compatibility and costs -> repository foundation -> IaC/bootstrap/Compose -> users/quotas/security -> maintenance/monitoring -> local validation -> operator runbook.
-Optional object storage follows validated local storage.
-
-Infrastructure remains a single point of failure. No automatic recording deletion. Deployment and updates must preserve recording volumes; destruction requires export and explicit confirmation.
+The single instance and local SSD are the baseline to keep recurring cost predictable. Copy configuration and important recordings off the instance if you need recovery after disk or instance loss.

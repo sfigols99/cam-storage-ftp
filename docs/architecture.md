@@ -9,7 +9,7 @@ flowchart LR
     Service --> Recordings["Recordings on local SSD"]
 ```
 
-Lightsail runs Ubuntu 24.04 LTS in Frankfurt. The firewall allows SSH from the operator's IPv4 CIDR. Camera ingress is enabled after setup and consists of FTP TCP 21 and the configured passive range (TCP 50000–50010 by default). The camera initiates both connections, which suits 4G carrier NAT. WebAdmin, WebClient and SFTP are published on host loopback only.
+Lightsail runs Ubuntu 24.04 LTS in Frankfurt by default. The firewall allows SSH from the operator's IPv4 CIDR. Camera ingress is enabled after setup and consists of FTP TCP 21 and the configured passive range (TCP 50000–50010 by default). The camera initiates both connections, which suits 4G carrier NAT. WebAdmin, WebClient and SFTP are published on host loopback only.
 
 SFTPGo runs as UID 1000 with a pinned image digest, automatic restart, bounded container logs and a built-in HTTP healthcheck. The Docker `state` volume holds SQLite, server keys and runtime configuration. The separate `recordings` volume holds recordings and user home directories. Mounts are managed by Docker so the same setup works with rootful and rootless Docker.
 

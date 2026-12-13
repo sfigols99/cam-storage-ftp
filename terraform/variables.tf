@@ -8,14 +8,27 @@ variable "name" {
   }
 }
 
+variable "aws_profile" {
+  description = "Named AWS CLI profile for the deployment. Omit to use the standard AWS credential chain."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.aws_profile == null ? true : trimspace(var.aws_profile) != ""
+    error_message = "Supply a nonempty AWS profile name or omit aws_profile."
+  }
+}
+
 variable "region" {
-  type    = string
-  default = "eu-central-1"
+  description = "AWS region for the Lightsail deployment."
+  type        = string
+  default     = "eu-central-1"
 }
 
 variable "availability_zone" {
-  type    = string
-  default = "eu-central-1a"
+  description = "Lightsail availability zone in the selected region."
+  type        = string
+  default     = "eu-central-1a"
 }
 
 variable "blueprint_id" {

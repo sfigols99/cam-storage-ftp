@@ -2,22 +2,49 @@
 
 Run OpenTofu and AWS CLI v2 on your workstation. Use an AWS IAM Identity Center profile or other short-lived credentials with permission to manage the Lightsail instance, key, IP and firewall and to manage the account's AWS Budget. Optional S3 provisioning needs additional bucket permissions. Avoid using the AWS root account. Keep the local state, plans and `.tfvars` on a private filesystem with restricted permissions.
 
+## Choose the AWS profile, region and zone
+
+Copy the example and edit the operator IPv4 CIDR, public key path and budget email.
+
+```sh
+umask 077
+cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+```
+
+Set the name of your AWS CLI profile and the deployment location in `terraform/terraform.tfvars`:
+
+```hcl
+aws_profile       = "your-lightsail-profile"
+region            = "eu-central-1"
+availability_zone = "eu-central-1a"
+```
+
+If you prefer environment variables, leave those settings out of `terraform.tfvars` and export them before running OpenTofu:
+
+```sh
+export TF_VAR_aws_profile=your-lightsail-profile
+export TF_VAR_region=eu-central-1
+export TF_VAR_availability_zone=eu-central-1a
+```
+
+Values in `terraform.tfvars` take precedence over `TF_VAR_*` values. If you omit `aws_profile` from both, OpenTofu uses the normal AWS credential chain, which supports `AWS_PROFILE`. Keep credentials in the AWS credential provider. Frankfurt is the default location. If you change regions, select an availability zone in that region and confirm the local bundle pricing.
+
 ## Check availability and prepare the plan
+
+Use the same profile and region for these read-only AWS CLI checks.
 
 ```sh
 export AWS_PROFILE=your-lightsail-profile
-aws sts get-caller-identity
-aws lightsail get-bundles --region eu-central-1 \
+lightsail_region=eu-central-1
+aws sts get-caller-identity --region "$lightsail_region"
+aws lightsail get-bundles --region "$lightsail_region" \
   --query 'bundles[?bundleId==`micro_3_0`].{id:bundleId,price:price,ram:ramSizeInGb,disk:diskSizeInGb,transfer:transferPerMonthInGb}'
-aws lightsail get-blueprints --region eu-central-1 \
+aws lightsail get-blueprints --region "$lightsail_region" \
   --query 'blueprints[?blueprintId==`ubuntu_24_04`].{id:blueprintId,name:name,active:isActive}'
-aws lightsail get-regions --include-availability-zones \
-  --query 'regions[?name==`eu-central-1`].availabilityZones[].zoneName'
+aws lightsail get-regions --region "$lightsail_region" --include-availability-zones \
+  --query "regions[?name=='$lightsail_region'].availabilityZones[].zoneName"
 
 ssh-keygen -t rsa -b 3072 -f ~/.ssh/cam-storage-lightsail
-umask 077
-cp terraform/terraform.tfvars.example terraform/terraform.tfvars
-# Edit the public key path, operator public IPv4 CIDR and budget email.
 tofu -chdir=terraform init
 tofu -chdir=terraform plan -out=camera.plan
 tofu -chdir=terraform show camera.plan

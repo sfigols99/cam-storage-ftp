@@ -188,7 +188,7 @@ def install_test_certificate(tmp, compose):
     run(
         "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
         "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
-        "-keyout", str(key), "-out", str(cert), "-quiet", capture=True,
+        "-keyout", str(key), "-out", str(cert), capture=True,
     )
     for path in (cert, key):
         compose(

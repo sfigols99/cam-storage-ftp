@@ -29,6 +29,27 @@ export TF_VAR_availability_zone=eu-central-1a
 
 Values in `terraform.tfvars` take precedence over `TF_VAR_*` values. If you omit `aws_profile` from both, OpenTofu uses the normal AWS credential chain, which supports `AWS_PROFILE`. Keep credentials in the AWS credential provider. Frankfurt is the default location. If you change regions, select an availability zone in that region and confirm the local bundle pricing.
 
+## Create the remote state bucket
+
+OpenTofu keeps its state in a private S3 bucket and locks it with a lock file in the same bucket (`use_lockfile`), so no DynamoDB table is needed. The state is a few KB and costs well under USD 0.01/month. Create the bucket once, outside this configuration, with an identity that can create buckets:
+
+```sh
+account_id=$(aws sts get-caller-identity --query Account --output text)
+state_bucket="cam-storage-ftp-tfstate-$account_id"
+aws s3api create-bucket --bucket "$state_bucket" --region eu-central-1 \
+  --create-bucket-configuration LocationConstraint=eu-central-1
+aws s3api put-public-access-block --bucket "$state_bucket" \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws s3api put-bucket-versioning --bucket "$state_bucket" --versioning-configuration Status=Enabled
+aws s3api put-bucket-encryption --bucket "$state_bucket" \
+  --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+
+cp terraform/backend.s3.tfbackend.example terraform/backend.s3.tfbackend
+# Edit the bucket name and profile.
+```
+
+The state contains the budget email and instance details. Keep the bucket private and do not reuse the optional recordings bucket. CI and `make infra-check` run `init -backend=false` and do not need AWS access.
+
 ## Check availability and prepare the plan
 
 Use the same profile and region for these read-only AWS CLI checks.
@@ -45,7 +66,7 @@ aws lightsail get-regions --region "$lightsail_region" --include-availability-zo
   --query "regions[?name=='$lightsail_region'].availabilityZones[].zoneName"
 
 ssh-keygen -t rsa -b 3072 -f ~/.ssh/cam-storage-lightsail
-tofu -chdir=terraform init
+tofu -chdir=terraform init -backend-config=backend.s3.tfbackend
 tofu -chdir=terraform plan -out=camera.plan
 tofu -chdir=terraform show camera.plan
 ```

@@ -10,6 +10,7 @@
 *.tfvars
 *.tfvars.json
 !*.tfvars.example
+*.tfbackend
 crash.log
 *.sqlite*
 *.db

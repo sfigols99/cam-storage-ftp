@@ -31,7 +31,8 @@ Run `make check`, `make infra-check` (OpenTofu) and `make local-test` (Docker, P
 1. Check the [AWS deployment guide](docs/deployment.md) for credentials, the Frankfurt bundle and blueprint, and the reviewed infrastructure plan.
 2. Set up the [camera](docs/camera-setup.md) and confirm its firmware supports passive FTP. Use FTPS if the camera can verify the server certificate and encrypt the data connection.
 3. Use the SSH tunnel for [administrative access](docs/security.md), and follow the [maintenance guide](docs/maintenance.md) for monitoring, cleanup, backups and updates.
-4. Consider [S3 migration](docs/object-storage.md) if local disk capacity becomes insufficient. Review added storage and request charges first.
+4. Optionally publish WebClient over HTTPS so others can download recordings without a tunnel. [Public WebClient](docs/public-web.md)
+5. Consider [S3 migration](docs/object-storage.md) if local disk capacity becomes insufficient. Review added storage and request charges first.
 
 The AWS deployment and the physical GENBOLT acceptance test require operator access. Export the recordings and configuration before any authorized destruction. [Safe destruction](docs/deployment.md#safe-destruction)
 

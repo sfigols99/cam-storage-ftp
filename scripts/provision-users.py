@@ -74,13 +74,17 @@ def username(value):
     return value
 
 
-def user_payload(name, password, quota, *, camera, public_key=None):
-    permissions = (
-        ["list", "upload", "create_dirs"]
-        if camera
-        else ["list", "download", "delete_files", "delete_dirs"]
-    )
-    protocols = ["SSH", "HTTP", "DAV"] if camera else ["FTP", "DAV"]
+def user_payload(name, password, quota, *, camera, public_key=None, viewer=False, can_delete=False):
+    """Build an SFTPGo user. Roles: camera (FTP upload), viewer (WebClient only), manager."""
+    if camera:
+        permissions = ["list", "upload", "create_dirs"]
+        protocols = ["SSH", "HTTP", "DAV"]
+    elif viewer:
+        permissions = ["list", "download"] + (["delete_files"] if can_delete else [])
+        protocols = ["SSH", "FTP", "DAV"]
+    else:
+        permissions = ["list", "download", "delete_files", "delete_dirs"]
+        protocols = ["FTP", "DAV"]
     payload = {
         "status": 1,
         "username": name,
@@ -99,6 +103,9 @@ def user_payload(name, password, quota, *, camera, public_key=None):
     }
     if camera:
         payload["max_sessions"] = 1
+    if viewer:
+        # WebClient asks for TOTP enrollment at the first login.
+        payload["filters"]["two_factor_protocols"] = ["HTTP"]
     if public_key:
         payload["public_keys"] = [public_key]
     return payload
@@ -130,11 +137,16 @@ def main():
     parser.add_argument("--manager", type=username, default="storage-manager")
     parser.add_argument("--manager-key", type=Path, required=True, help="Manager's OpenSSH public key.")
     parser.add_argument("--quota-bytes", type=int, default=DEFAULT_QUOTA)
+    parser.add_argument("--viewer", type=username, help="Optional WebClient-only user with mandatory 2FA, e.g. a family member.")
+    parser.add_argument("--viewer-can-delete", action="store_true", help="Also let the viewer delete recordings.")
     args = parser.parse_args()
     if not 1024 <= args.web_port <= 65535:
         parser.error("--web-port must be between 1024 and 65535")
-    if args.camera == args.manager:
-        parser.error("camera and manager usernames must differ")
+    names = [args.camera, args.manager] + ([args.viewer] if args.viewer else [])
+    if len(set(names)) != len(names):
+        parser.error("camera, manager and viewer usernames must differ")
+    if args.viewer_can_delete and not args.viewer:
+        parser.error("--viewer-can-delete requires --viewer")
     if not 0 < args.quota_bytes <= 32 * 1024**3:
         parser.error("--quota-bytes must be positive and at most 32 GiB for this layout")
 
@@ -146,13 +158,19 @@ def main():
         otp = getpass.getpass("WebAdmin MFA code: ") if args.admin_otp else ""
         api = AdminAPI(args.web_port, args.admin, admin_password, otp)
         ensure_local_folder(api)
-        for name, camera in [(args.camera, True), (args.manager, False)]:
+        accounts = [(args.camera, "camera"), (args.manager, "manager")]
+        if args.viewer:
+            accounts.append((args.viewer, "viewer"))
+        for name, role in accounts:
             if api.existing(f"/users/{name}") is not None:
                 print(f"{name} already exists. Review its settings in WebAdmin.")
                 continue
             payload = user_payload(
                 name, password_for(name), args.quota_bytes,
-                camera=camera, public_key=None if camera else pubkey,
+                camera=role == "camera",
+                viewer=role == "viewer",
+                can_delete=args.viewer_can_delete,
+                public_key=pubkey if role == "manager" else None,
             )
             api.request("POST", "/users", payload)
             print(f"Created {name}.")

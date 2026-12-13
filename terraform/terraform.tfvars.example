@@ -9,3 +9,6 @@ budget_email        = "operator@example.com"
 
 # After setting up the camera account and checking the passive address:
 # enable_ftp_ingress = true
+
+# Public WebClient over HTTPS (see docs/public-web.md):
+# enable_public_web = true

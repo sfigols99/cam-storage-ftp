@@ -5,6 +5,8 @@ SHELL := /bin/bash
 
 check:
 	docker compose --env-file .env.example config --quiet
+	PUBLIC_WEB_DOMAIN=cameras.example.org ACME_EMAIL=ops@example.org \
+		docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.public-web.yml config --quiet
 	for script in scripts/*.sh; do bash -n "$$script" || exit; done
 
 infra-check:

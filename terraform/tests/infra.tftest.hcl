@@ -4,6 +4,10 @@ variables {
   admin_ssh_cidr      = "203.0.113.10/32"
   ssh_public_key_path = "tests/fixture.pub"
   budget_email        = "operator@example.com"
+  # Pin toggles so a local terraform.tfvars cannot change the expectations.
+  enable_ftp_ingress    = false
+  enable_public_web     = false
+  enable_object_storage = false
 }
 
 run "low_cost_default" {
@@ -40,6 +44,19 @@ run "camera_ports_only" {
   assert {
     condition     = toset([for r in aws_lightsail_instance_public_ports.camera.port_info : "${r.protocol}:${r.from_port}-${r.to_port}"]) == toset(["tcp:22-22", "tcp:21-21", "tcp:51000-51005"])
     error_message = "Opening FTP should add only the control port and configured passive range."
+  }
+}
+
+run "public_web_ports" {
+  command = plan
+
+  variables {
+    enable_public_web = true
+  }
+
+  assert {
+    condition     = toset([for r in aws_lightsail_instance_public_ports.camera.port_info : "${r.protocol}:${r.from_port}-${r.to_port}"]) == toset(["tcp:22-22", "tcp:80-80", "tcp:443-443"])
+    error_message = "The public WebClient should add only TCP 80 and 443, without FTP or admin ports."
   }
 }
 

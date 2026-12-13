@@ -72,6 +72,12 @@ variable "enable_ftp_ingress" {
   default     = false
 }
 
+variable "enable_public_web" {
+  description = "Open TCP 443 (public WebClient over HTTPS) and TCP 80 (Let's Encrypt HTTP-01) to any IPv4 source. WebAdmin stays tunnel-only."
+  type        = bool
+  default     = false
+}
+
 variable "ftp_source_cidrs" {
   description = "Camera source ranges. A dynamic 4G carrier often requires any IPv4 source."
   type        = set(string)

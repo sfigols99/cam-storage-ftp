@@ -6,7 +6,7 @@ Plain FTP sends credentials and recordings without encryption. Anyone able to ob
 
 SSH uses an imported public key and a restricted operator IPv4 CIDR. Cloud-init disables password, keyboard-interactive and direct root login. The Ubuntu operator has sudo access and Docker group membership, so protect the operator's private key accordingly.
 
-Access WebAdmin and WebClient at `http://127.0.0.1:8088` through the [SSH tunnel](deployment.md#start-the-application). Administer users in WebAdmin. Use WebClient or SFTP as the storage manager to access recordings. SFTP uses only public keys.
+Access WebAdmin and WebClient at `http://127.0.0.1:8088` through the [SSH tunnel](deployment.md#start-the-application). Administer users in WebAdmin. Use WebClient or SFTP as the storage manager to access recordings. SFTP uses only public keys. WebClient can optionally be published over HTTPS with WebAdmin kept tunnel-only. [Public WebClient](public-web.md)
 
 Verify the SFTP host fingerprint before trusting it outside the test environment. On the Lightsail host, run this from the Compose checkout:
 
